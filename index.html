@@ -821,16 +821,9 @@ body.locked .bar, body.locked #grid, body.locked #emptySlot, body.locked #addBtn
   var photoCache = {};
   /* 파일 이름으로 종류를 알아낸다 */
   function isVideoPath(p) { return /\.(mp4|m4v|mov|webm)$/i.test(p || ""); }
-  /* .mov(퀵타임) 이름표: 애플 기기(아이폰·아이패드·맥)는 원래대로 퀵타임, 안드로이드·윈도우 등은 mp4 로 표시해서 넘긴다
-     (안드로이드 브라우저는 "읽을 수 있다"고 답하고도 퀵타임 이름표로는 재생을 못 하는 경우가 있어서 기기로 나눈다) */
-  var CAN_QT = (function () {
-    var ua = navigator.userAgent || "";
-    if (/Android/i.test(ua)) return false;
-    return /iPhone|iPad|iPod|Macintosh/.test(ua);
-  })();
   function mimeOf(p) {
     var m = String(p || "").toLowerCase().match(/\.([a-z0-9]+)$/), e = m ? m[1] : "";
-    return { png: "image/png", gif: "image/gif", webp: "image/webp", mp4: "video/mp4", m4v: "video/mp4", mov: CAN_QT ? "video/quicktime" : "video/mp4", webm: "video/webm" }[e] || "image/jpeg";
+    return { png: "image/png", gif: "image/gif", webp: "image/webp", mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime", webm: "video/webm" }[e] || "image/jpeg";
   }
   function extOf(type, name) {
     var t = { "image/jpeg": "jpg", "image/gif": "gif", "image/png": "png", "image/webp": "webp", "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm", "video/x-m4v": "m4v" }[type];
@@ -1254,17 +1247,13 @@ body.locked .bar, body.locked #grid, body.locked #emptySlot, body.locked #addBtn
   function mediaEl(path, big) {
     var video = isVideoPath(path), media;
     if (video) {
-      media = el("video", { playsinline: "", loop: "", autoplay: "", muted: "", preload: "auto" });
-      media.addEventListener("loadeddata", function () {
-        /* 자동 재생이 막혀 멈춰 있으면 첫 장면이라도 보이게 살짝 앞으로 */
-        setTimeout(function () { if (media.paused && media.currentTime === 0) { try { media.currentTime = 0.05; } catch (e) {} } }, 300);
-      });
+      media = el("video", { playsinline: "", loop: "", autoplay: "", muted: "", preload: big ? "auto" : "metadata" });
       media.muted = true;
       if (big) media.controls = true;
     } else media = el("img", { alt: "", loading: big ? "eager" : "lazy", draggable: "false" });
     media.addEventListener("error", function () {
       var holder = media.parentNode; media.remove();
-      if (big && holder) holder.appendChild(el("p", { class: "media-note", text: video ? "이 브라우저에서는 재생할 수 없는 영상이에요." : "사진을 불러오지 못했어요." }));
+      if (big && holder) holder.appendChild(el("p", { class: "media-note", text: video ? "이 브라우저에서는 재생할 수 없는 영상이에요. (아이폰 영상은 사파리에서는 재생돼요)" : "사진을 불러오지 못했어요." }));
     });
     photoSrc(path).then(function (s) { media.src = s; if (video && media.autoplay) { var pr = media.play(); if (pr && pr.catch) pr.catch(function () {}); } },
                         function () { media.remove(); });
@@ -1596,7 +1585,7 @@ body.locked .bar, body.locked #grid, body.locked #emptySlot, body.locked #addBtn
   function entryIsVideo(e) { return e.kept ? isVideoPath(e.kept) : /^video\//.test(e.type || ""); }
   function entrySrc(e) {
     if (e.kept) return photoSrc(e.kept);
-    if (e.blob) { if (!e.url) e.url = URL.createObjectURL(!CAN_QT && /quicktime/.test(e.blob.type) ? new Blob([e.blob], { type: "video/mp4" }) : e.blob); return Promise.resolve(e.url); }
+    if (e.blob) { if (!e.url) e.url = URL.createObjectURL(e.blob); return Promise.resolve(e.url); }
     return Promise.resolve(e.data);
   }
   function showPhoto() {
