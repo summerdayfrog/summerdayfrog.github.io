@@ -825,7 +825,7 @@ body.locked .bar, body.locked #grid, body.locked #emptySlot, body.locked #addBtn
   function isVideoPath(p) { return /\.(mp4|m4v|mov|webm)$/i.test(p || ""); }
   /* .mov(퀵타임) 이름표: 애플 기기(아이폰·아이패드·맥)는 원래대로 퀵타임, 안드로이드·윈도우 등은 mp4 로 표시해서 넘긴다
      (안드로이드 브라우저는 "읽을 수 있다"고 답하고도 퀵타임 이름표로는 재생을 못 하는 경우가 있어서 기기로 나눈다) */
-  try { console.log("august archive build 1128-0232"); } catch (e) {}
+  try { console.log("august archive build 1128-0250"); } catch (e) {}
   var CAN_QT = (function () {
     var ua = navigator.userAgent || "";
     if (/Android/i.test(ua)) return false;
@@ -1277,7 +1277,7 @@ body.locked .bar, body.locked #grid, body.locked #emptySlot, body.locked #addBtn
       if (!v.isConnected) { vidIO.unobserve(v); return; }
       v.setAttribute("data-vis", en.isIntersecting ? "1" : "0");
       if (!en.isIntersecting) sleepVideo(v);
-      else if (!state.readerId) wakeVideo(v);
+      else if (!state.readerId && $("overlay").hidden) wakeVideo(v);
     });
   }, { rootMargin: "200px 0px" }) : null;
 
@@ -1295,7 +1295,7 @@ body.locked .bar, body.locked #grid, body.locked #emptySlot, body.locked #addBtn
     if (video && !big && vidIO) vidIO.observe(media);
     photoSrc(path).then(function (s) {
       /* 카드 영상: 크게 보기가 열려 있거나 아직 화면에 안 보이면, 붙이지 않고 기다린다 */
-      if (video && !big && (state.readerId || (vidIO && media.getAttribute("data-vis") !== "1"))) { media.setAttribute("data-hold", s); return; }
+      if (video && !big && (state.readerId || !$("overlay").hidden || (vidIO && media.getAttribute("data-vis") !== "1"))) { media.setAttribute("data-hold", s); return; }
       media.src = s; if (video && media.autoplay) { var pr = media.play(); if (pr && pr.catch) pr.catch(function () {}); } },
                         function () { media.remove(); });
     return media;
@@ -1945,6 +1945,8 @@ body.locked .bar, body.locked #grid, body.locked #emptySlot, body.locked #addBtn
         String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0") + ")";
     }
     $("overlay").hidden = false;
+    /* 작성 창이 열려 있는 동안 뒤쪽 카드·크게 보기 영상은 멈춰 둔다 (미리보기 영상이 재생 자리를 쓸 수 있게) */
+    releaseVideos($("grid")); releaseVideos($("readerPanel"));
     var all = readSheets(); all.open = sheetTarget(); writeSheets(all);
     setTimeout(function () { quietFocus(it || draft || isMemo($("fCat").value) ? $("fTitle") : $("fUrl")); }, 0);
   }
@@ -1956,6 +1958,14 @@ body.locked .bar, body.locked #grid, body.locked #emptySlot, body.locked #addBtn
       var all = readSheets(); delete all.open; writeSheets(all);
     }
     $("overlay").hidden = true; state.editing = null;
+    /* 작성 창의 미리보기 영상은 끄고, 뒤쪽 영상은 다시 재생한다 */
+    $("fPhotoList").querySelectorAll("video").forEach(function (v) { try { v.pause(); } catch (e) {} v.removeAttribute("src"); try { v.load(); } catch (e) {} });
+    if (state.readerId) $("readerPanel").querySelectorAll("video[data-hold]").forEach(function (v) {
+      /* 여러 장 중 지금 보이는 장의 영상만 다시 재생하고, 옆 장은 불러만 둔다 */
+      var r = v.getBoundingClientRect(), shown = r.right > 1 && r.left < window.innerWidth - 1;
+      if (shown) wakeVideo(v); else { v.src = v.getAttribute("data-hold"); v.removeAttribute("data-hold"); }
+    });
+    else restoreVideos($("grid"));
   }
   $("cancelBtn").addEventListener("click", function () { closeSheet(); });
   $("overlay").addEventListener("click", function (e) { if (e.target === $("overlay")) closeSheet(); });
