@@ -823,13 +823,13 @@ body.locked .bar, body.locked #grid, body.locked #emptySlot, body.locked #addBtn
   function isVideoPath(p) { return /\.(mp4|m4v|mov|webm)$/i.test(p || ""); }
   function mimeOf(p) {
     var m = String(p || "").toLowerCase().match(/\.([a-z0-9]+)$/), e = m ? m[1] : "";
-    return { png: "image/png", gif: "image/gif", webp: "image/webp", mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime", webm: "video/webm" }[e] || "image/jpeg";
+    return { png: "image/png", gif: "image/gif", webp: "image/webp", mp4: "video/mp4", m4v: "video/mp4", mov: "video/mp4", webm: "video/webm" }[e] || "image/jpeg";
   }
   function extOf(type, name) {
-    var t = { "image/jpeg": "jpg", "image/gif": "gif", "image/png": "png", "image/webp": "webp", "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm", "video/x-m4v": "m4v" }[type];
+    var t = { "image/jpeg": "jpg", "image/gif": "gif", "image/png": "png", "image/webp": "webp", "video/mp4": "mp4", "video/quicktime": "mp4", "video/webm": "webm", "video/x-m4v": "m4v" }[type];
     if (t) return t;
     var m = String(name || "").toLowerCase().match(/\.(mp4|m4v|mov|webm|gif|png|jpe?g|webp)$/);
-    return m ? m[1].replace("jpeg", "jpg") : "jpg";
+    return m ? m[1].replace("jpeg", "jpg").replace("mov", "mp4") : "jpg";
   }
   /* 한 번 받은 사진·영상은 이 브라우저에 보관해 두고 다음부터는 다시 받지 않는다 */
   var MEDIA_CACHE = "august-archive-media";
@@ -1585,7 +1585,7 @@ body.locked .bar, body.locked #grid, body.locked #emptySlot, body.locked #addBtn
   function entryIsVideo(e) { return e.kept ? isVideoPath(e.kept) : /^video\//.test(e.type || ""); }
   function entrySrc(e) {
     if (e.kept) return photoSrc(e.kept);
-    if (e.blob) { if (!e.url) e.url = URL.createObjectURL(e.blob); return Promise.resolve(e.url); }
+    if (e.blob) { if (!e.url) e.url = URL.createObjectURL(/quicktime/.test(e.blob.type) ? new Blob([e.blob], { type: "video/mp4" }) : e.blob); return Promise.resolve(e.url); }
     return Promise.resolve(e.data);
   }
   function showPhoto() {
@@ -1623,6 +1623,7 @@ body.locked .bar, body.locked #grid, body.locked #emptySlot, body.locked #addBtn
     var mb = file.size / 1048576, type = file.type || mimeOf(file.name);
     if (/^video\//.test(type) || isVideoPath(file.name)) {
       if (!/^video\//.test(type)) type = mimeOf(file.name);
+      if (/quicktime/.test(type)) type = "video/mp4";
       if (mb > VIDEO_MAX) return Promise.reject(new Error("영상이 너무 커요 (" + mb.toFixed(1) + "MB). " + VIDEO_MAX + "MB 이하로 잘라서 올려 주세요."));
       return Promise.resolve({ blob: file, type: type, name: file.name });
     }
