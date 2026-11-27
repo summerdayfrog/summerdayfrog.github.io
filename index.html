@@ -281,7 +281,9 @@ a.cover:hover .play, a.cover:focus-visible .play { background: var(--accent-stro
 .car-track { display: flex; height: 100%; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
 .car-track::-webkit-scrollbar { display: none; }
 .car-slide { flex: 0 0 100%; position: relative; overflow: hidden; scroll-snap-align: center; scroll-snap-stop: always; }
-.car.big .car-track { aspect-ratio: 4 / 3; max-height: 80vh; background: var(--chip); }
+.car.big .car-track { width: 100%; aspect-ratio: 4 / 3; max-height: 80vh; background: var(--chip); }
+/* 사파리는 비율+최대 높이를 함께 주면 폭을 줄여 버려서, 폭을 꽉 채우도록 못 박는다 */
+.car-wrap, .car.big { width: 100%; }
 .reader-photo .car-slide img, .reader-photo .car-slide video { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; object-fit: contain; }
 .car-nav { position: absolute; top: 50%; transform: translateY(-50%); z-index: 3; width: 30px; height: 30px; border-radius: 50%; border: 0; padding: 0 0 3px; background: rgba(255,255,255,.88); color: #1B2A3A; font-size: 22px; line-height: 1; display: grid; place-items: center; cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,.22); opacity: 0; transition: opacity .15s; }
 .car-nav.prev { left: 10px; } .car-nav.next { right: 10px; }
@@ -823,7 +825,7 @@ body.locked .bar, body.locked #grid, body.locked #emptySlot, body.locked #addBtn
   function isVideoPath(p) { return /\.(mp4|m4v|mov|webm)$/i.test(p || ""); }
   /* .mov(퀵타임) 이름표: 애플 기기(아이폰·아이패드·맥)는 원래대로 퀵타임, 안드로이드·윈도우 등은 mp4 로 표시해서 넘긴다
      (안드로이드 브라우저는 "읽을 수 있다"고 답하고도 퀵타임 이름표로는 재생을 못 하는 경우가 있어서 기기로 나눈다) */
-  try { console.log("august archive build 1128-0225"); } catch (e) {}
+  try { console.log("august archive build 1128-0232"); } catch (e) {}
   var CAN_QT = (function () {
     var ua = navigator.userAgent || "";
     if (/Android/i.test(ua)) return false;
@@ -1252,6 +1254,33 @@ body.locked .bar, body.locked #grid, body.locked #emptySlot, body.locked #addBtn
   }
 
   /* 사진·GIF·영상 하나를 그린다. 카드에서는 영상이 소리 없이 반복 재생, 크게 보기에서는 재생 버튼·소리 조절도 보인다 */
+  /* 카드 영상은 화면에 보이는(또는 곧 보일) 것만 재생하고, 화면 밖으로 나간 것은 내려놓는다(src 비우기).
+     휴대폰이 HEVC 영상을 동시에 몇 개만 재생할 수 있어서, 영상 카드가 많아도 한계를 넘지 않게 하려는 것 */
+  function sleepVideo(v) {
+    var s = v.getAttribute("src");
+    if (!s) return;
+    v.setAttribute("data-hold", s);
+    try { v.pause(); } catch (e) {}
+    v.removeAttribute("src");
+    try { v.load(); } catch (e) {}
+  }
+  function wakeVideo(v) {
+    var s = v.getAttribute("data-hold");
+    if (!s) return;
+    v.removeAttribute("data-hold");
+    v.src = s;
+    var pr = v.play(); if (pr && pr.catch) pr.catch(function () {});
+  }
+  var vidIO = "IntersectionObserver" in window ? new IntersectionObserver(function (entries) {
+    entries.forEach(function (en) {
+      var v = en.target;
+      if (!v.isConnected) { vidIO.unobserve(v); return; }
+      v.setAttribute("data-vis", en.isIntersecting ? "1" : "0");
+      if (!en.isIntersecting) sleepVideo(v);
+      else if (!state.readerId) wakeVideo(v);
+    });
+  }, { rootMargin: "200px 0px" }) : null;
+
   function mediaEl(path, big) {
     var video = isVideoPath(path), media;
     if (video) {
@@ -1263,8 +1292,10 @@ body.locked .bar, body.locked #grid, body.locked #emptySlot, body.locked #addBtn
       var holder = media.parentNode; media.remove();
       if (big && holder) holder.appendChild(el("p", { class: "media-note", text: video ? "이 브라우저에서는 재생할 수 없는 영상이에요." : "사진을 불러오지 못했어요." }));
     });
+    if (video && !big && vidIO) vidIO.observe(media);
     photoSrc(path).then(function (s) {
-      if (video && !big && state.readerId) { media.setAttribute("data-hold", s); return; }   /* 크게 보기가 열려 있으면 카드 영상은 닫힐 때까지 기다린다 */
+      /* 카드 영상: 크게 보기가 열려 있거나 아직 화면에 안 보이면, 붙이지 않고 기다린다 */
+      if (video && !big && (state.readerId || (vidIO && media.getAttribute("data-vis") !== "1"))) { media.setAttribute("data-hold", s); return; }
       media.src = s; if (video && media.autoplay) { var pr = media.play(); if (pr && pr.catch) pr.catch(function () {}); } },
                         function () { media.remove(); });
     return media;
@@ -1304,7 +1335,11 @@ body.locked .bar, body.locked #grid, body.locked #emptySlot, body.locked #addBtn
       /* 지금 보이는 영상만 재생하고 나머지는 멈춘다 */
       if (changed || !update.done) medias.forEach(function (m, k) {
         if (m.tagName !== "VIDEO") return;
-        if (k === i && !big) { if (m.src) { var pr = m.play(); if (pr && pr.catch) pr.catch(function () {}); } }
+        if (k === i && !big) {
+          if (m.getAttribute("data-hold") && !state.readerId) wakeVideo(m);
+          else if (m.src) { var pr = m.play(); if (pr && pr.catch) pr.catch(function () {}); }
+        }
+        else if (!big) sleepVideo(m);   /* 카드에서 안 보이는 장은 내려놓는다 */
         else m.pause();
       });
       update.done = true;
@@ -1445,8 +1480,8 @@ body.locked .bar, body.locked #grid, body.locked #emptySlot, body.locked #addBtn
   function restoreVideos(root) {
     if (!root) return;
     root.querySelectorAll("video[data-hold]").forEach(function (v) {
-      v.src = v.getAttribute("data-hold"); v.removeAttribute("data-hold");
-      if (v.autoplay) { var pr = v.play(); if (pr && pr.catch) pr.catch(function () {}); }
+      if (vidIO && v.getAttribute("data-vis") !== "1") return;   /* 화면 밖 영상은 그대로 쉬게 둔다 */
+      wakeVideo(v);
     });
   }
   function openReader(id) {
