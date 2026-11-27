@@ -821,8 +821,13 @@ body.locked .bar, body.locked #grid, body.locked #emptySlot, body.locked #addBtn
   var photoCache = {};
   /* 파일 이름으로 종류를 알아낸다 */
   function isVideoPath(p) { return /\.(mp4|m4v|mov|webm)$/i.test(p || ""); }
-  /* 사파리는 .mov(퀵타임)를 그대로 잘 읽으니 원래 이름표로, 크롬처럼 못 읽는 브라우저에만 mp4 로 표시해서 넘긴다 */
-  var CAN_QT = (function () { try { return !!document.createElement("video").canPlayType("video/quicktime"); } catch (e) { return false; } })();
+  /* .mov(퀵타임) 이름표: 애플 기기(아이폰·아이패드·맥)는 원래대로 퀵타임, 안드로이드·윈도우 등은 mp4 로 표시해서 넘긴다
+     (안드로이드 브라우저는 "읽을 수 있다"고 답하고도 퀵타임 이름표로는 재생을 못 하는 경우가 있어서 기기로 나눈다) */
+  var CAN_QT = (function () {
+    var ua = navigator.userAgent || "";
+    if (/Android/i.test(ua)) return false;
+    return /iPhone|iPad|iPod|Macintosh/.test(ua);
+  })();
   function mimeOf(p) {
     var m = String(p || "").toLowerCase().match(/\.([a-z0-9]+)$/), e = m ? m[1] : "";
     return { png: "image/png", gif: "image/gif", webp: "image/webp", mp4: "video/mp4", m4v: "video/mp4", mov: CAN_QT ? "video/quicktime" : "video/mp4", webm: "video/webm" }[e] || "image/jpeg";
